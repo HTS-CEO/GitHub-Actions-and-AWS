@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node
+node_modules/
+
+# Traefik
+traefik/acme.json
+
+# n8n data
+n8n_data/
+
+# Env files
+.env
+.env.*

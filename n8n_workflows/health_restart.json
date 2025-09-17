@@ -1,0 +1,192 @@
+{
+  "name": "Health Check and Restart",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://{{$json[\"oiHost\"]}}/health",
+        "responseFormat": "string",
+        "options": {}
+      },
+      "id": "check-oi",
+      "name": "Check OI Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const ok = $json.statusCode === 200 || ($json.body || '').includes('ok');\nreturn [{ ok }];"
+      },
+      "id": "eval-oi",
+      "name": "Eval OI",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.ok}}"
+            }
+          ]
+        }
+      },
+      "id": "if-oi",
+      "name": "If OI OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://{{$json[\"n8nHost\"]}}/healthz",
+        "responseFormat": "string",
+        "options": {}
+      },
+      "id": "check-n8n",
+      "name": "Check n8n Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [260, 120]
+    },
+    {
+      "parameters": {
+        "functionCode": "const ok = $json.statusCode === 200 || ($json.body || '').includes('ok');\nreturn [{ ok }];"
+      },
+      "id": "eval-n8n",
+      "name": "Eval n8n",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [500, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.ok}}"
+            }
+          ]
+        }
+      },
+      "id": "if-n8n",
+      "name": "If n8n OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [740, 120]
+    },
+    {
+      "parameters": {
+        "url": "https://{{$json[\"adminHost\"]}}/restart/oi-api",
+        "authentication": "predefinedCredentialType",
+        "responseFormat": "string",
+        "options": {},
+        "allowUnauthorizedCerts": true
+      },
+      "id": "restart-oi",
+      "name": "Restart OI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [980, 460],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "admin-proxy-token",
+          "name": "Admin Proxy Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://{{$json[\"adminHost\"]}}/restart/n8n",
+        "authentication": "predefinedCredentialType",
+        "responseFormat": "string",
+        "options": {},
+        "allowUnauthorizedCerts": true
+      },
+      "id": "restart-n8n",
+      "name": "Restart n8n",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [980, 40],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "admin-proxy-token",
+          "name": "Admin Proxy Token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Eval OI": {
+      "main": [
+        [
+          {
+            "node": "If OI OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check OI Health": {
+      "main": [
+        [
+          {
+            "node": "Eval OI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eval n8n": {
+      "main": [
+        [
+          {
+            "node": "If n8n OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check n8n Health": {
+      "main": [
+        [
+          {
+            "node": "Eval n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If OI OK?": {
+      "main": [
+        [
+          {
+            "node": "Restart OI",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "If n8n OK?": {
+      "main": [
+        [
+          {
+            "node": "Restart n8n",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "meta": {
+    "templateCredsNote": "Create a header credential that adds 'Authorization: Bearer <ADMIN_TOKEN>' and reference it by name 'Admin Proxy Token' or set it on nodes."
+  }
+}
