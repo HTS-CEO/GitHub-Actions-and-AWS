@@ -1,0 +1,126 @@
+version: "3.9"
+
+name: oi-n8n-stack
+
+services:
+  traefik:
+    image: traefik:v2.11
+    container_name: traefik
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.httpchallenge=true
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.le.acme.email=${LE_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/acme.json
+      - --accesslog=true
+      - --log.level=INFO
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/acme.json:/acme.json
+    networks:
+      - web
+    restart: unless-stopped
+
+  oi-api:
+    build: ./services/oi-api
+    image: ${REGISTRY_IMAGE_OI:-oi-api:local}
+    container_name: oi-api
+    environment:
+      - TZ=${TZ}
+      - OI_MODEL=${OI_MODEL}
+      - OI_MAX_WORKERS=${OI_MAX_WORKERS:-1}
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.oi.rule=Host(`${OI_HOST}`)
+      - traefik.http.routers.oi.entrypoints=websecure
+      - traefik.http.routers.oi.tls=true
+      - traefik.http.routers.oi.tls.certresolver=le
+      - traefik.http.services.oi.loadbalancer.server.port=8000
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      - traefik
+    networks:
+      - web
+      - internal
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:1.80.1
+    container_name: n8n
+    environment:
+      - N8N_HOST=${N8N_HOST}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://${N8N_HOST}/
+      - N8N_EDITOR_BASE_URL=https://${N8N_HOST}/
+      - GENERIC_TIMEZONE=${TZ}
+      - NODE_ENV=production
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.n8n.rule=Host(`${N8N_HOST}`)
+      - traefik.http.routers.n8n.entrypoints=websecure
+      - traefik.http.routers.n8n.tls=true
+      - traefik.http.routers.n8n.tls.certresolver=le
+      - traefik.http.services.n8n.loadbalancer.server.port=5678
+    depends_on:
+      - traefik
+    networks:
+      - web
+      - internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5678/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  admin-proxy:
+    build: ./services/admin-proxy
+    image: ${REGISTRY_IMAGE_ADMIN:-admin-proxy:local}
+    container_name: admin-proxy
+    environment:
+      - TZ=${TZ}
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - "8081"
+    labels:
+      - traefik.enable=false
+    networks:
+      - internal
+    restart: unless-stopped
+
+  watchtower:
+    image: containrrr/watchtower:1.7.1
+    container_name: watchtower
+    command: --label-enable --cleanup --interval 300
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - TZ=${TZ}
+    labels:
+      - traefik.enable=false
+    restart: unless-stopped
+
+networks:
+  web:
+    driver: bridge
+  internal:
+    driver: bridge
+
+volumes:
+  n8n_data:
+
